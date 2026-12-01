@@ -267,6 +267,10 @@ public class HandsOn03Test extends UnitContainerTestCase {
         // 切り替わった数＝ステータスの種類数であることをアサートすれば、固まっていることの確認になる
         assertEquals(memberStatusSet.size(), switchCount);
 
+        // #1on1: カーソル検索から派生して、ここでも二種類以上は存在していることを保証した方が良い (2026/12/01)
+        // switchCount が最初のnullとAの間もカウントしているので、2以上でチェックする。
+        assertTrue(switchCount >= 2);
+
         // #1on1: 別の考え方 (2026/06/05)
         // 切り替わるタイミングで、今まですでに登場してきたステータスが新しく登場したらOUT
         // A A B B C C
@@ -789,7 +793,7 @@ public class HandsOn03Test extends UnitContainerTestCase {
         // updateNonstric()について
         // 更新したいカラムだけをセットして、主キーを指定してupdateすることができる
     }
-    // TODO jflute ここまでレビューした。続きはまた今度 (2026/09/22)
+    // done jflute ここまでレビューした。続きはまた今度 (2026/09/22)
 
     /*
      * Platinumストレッチ⑨
@@ -804,7 +808,7 @@ public class HandsOn03Test extends UnitContainerTestCase {
     // 考え方→2005年6月に正式会員になる=2005/06/01から2006/06/30までの間に正式会員になった会員を検索する
     public void test_formalizedMemberDatetimeIn200506AndBirthdateIsNull() throws Exception {
         // Arrange
-        // TODO done haru 文字列の方は、...Dateじゃなくて...DateExpとかにして... by jflute (2026/10/27)
+        // done haru 文字列の方は、...Dateじゃなくて...DateExpとかにして... by jflute (2026/10/27)
         // メインで使う targetFormalizedLocalDate を targetFormalizedDate にしよう。
         // 理由:
         // o 文字列の日付表現というのを表現したいところ (特にStringとLocalDateが入り混じるなら)
@@ -826,7 +830,7 @@ public class HandsOn03Test extends UnitContainerTestCase {
             // (targetFormalizedDateをfrom/to両方に渡し、compareAsMonthでその月の範囲に変換してもらう)
             // TODO jflute どっか1on1でManualOrderのよもやま話をする (2026/10/27)
             cb.query().addOrderBy_FormalizedDatetime_Asc().withManualOrder(orderOp -> {
-                // TODO done haru op と opt はさすがに紛らわしいので、ここまで混じったら... by jflute (2026/10/27)
+                // done haru op と opt はさすがに紛らわしいので、ここまで混じったら... by jflute (2026/10/27)
                 //  e.g. op と fromToOp or orderOp と fromToOp
                 // というように業務的な意味を付けてぱっと見で区別できる方が直感的。
                 // op はその短いスコープで一つしかないからこそ採用できる名前。
@@ -851,14 +855,14 @@ public class HandsOn03Test extends UnitContainerTestCase {
         boolean sawOutOfTargetMonth = false; // 一度「対象月ではない会員」が出てきたら、それ以降に「対象月の会員」が現れないことを確認する
         boolean sawInTargetMonth = false; // 対象月の会員を、1人でも見たかどうかを記録しておく変数
         for (Member member : memberList) {
-            // TODO haru [いいね] formalizedDatetimeが変数に出されてて判定ロジック読みやすい by jflute (2026/10/27)
+            // done haru [いいね] formalizedDatetimeが変数に出されてて判定ロジック読みやすい by jflute (2026/10/27)
             LocalDateTime formalizedDatetime = member.getFormalizedDatetime();
             boolean inTargetMonth = formalizedDatetime != null
                     && formalizedDatetime.getYear() == targetFormalizedDate.getYear()
                     && formalizedDatetime.getMonthValue() == targetFormalizedDate.getMonthValue();
             if (inTargetMonth) {
                 sawInTargetMonth = true;
-                // TODO done haru 仮にテストデータに一つも対象月の会員が存在しなかったら、素通りgreenになってしまう。 by jflute (2026/10/27)
+                // done haru 仮にテストデータに一つも対象月の会員が存在しなかったら、素通りgreenになってしまう。 by jflute (2026/10/27)
                 // テストが成立していることを確認するために、この分岐が通ることを保証しましょう。
                 // 1117修正メモ
                 // 対象月の会員を見たかを覚えておくsawInTargetMonthを追加し、ループ後にassertTrueで確認するようにした。
@@ -968,13 +972,37 @@ public class HandsOn03Test extends UnitContainerTestCase {
             // (currentはnullにならないので左に置く。1件目はpreviousがnullで切り替わり扱いになるが、Setが空なので問題ない)
             String previousStatusCode = previousStatusCodeArray[0];
             if (!currentStatusCode.equals(previousStatusCode)) {
+            	// #1on1: ここに来たことが保証されないとテスト成立しない (2026/12/01)
+            	// but 最初の null to A のときに来てもそれは業務チェックにならないので、
+            	// A to B のときの入りを検知して保証しないといけない。
+            	// ただまあ appearedStatusCodeSet が2件あればそうなるでしょうということでそれでO。
                 assertFalse(appearedStatusCodeSet.contains(currentStatusCode));
             }
             previousStatusCodeArray[0] = currentStatusCode;
             appearedStatusCodeSet.add(currentStatusCode);
             count[0]++;
         });
+        // #1on1: ということで、ここで2種類以上来たことを保証するとより良い (2026/12/01)
+        assertTrue(appearedStatusCodeSet.size() >= 2);
 
+        // #1on1: いいね、空振り防止を応用してる (2026/12/01)
         assertTrue(count[0] > 0); // 1件も検索されずにテストが通ってしまうのを防ぐ（空振り防止）
+
+        // #1on1: $こういう細かい配慮、気づくコツは？ (2026/12/01)
+        // 気づくコツというか、気付けるようになるコツ。
+        //
+        // A. 自分の失敗、配慮が抜けて変なことになっちゃった経験をたくさん持つ
+        //  i 体験と経験の違い、体験を経験にできるか？
+        //  i 体験したときの意識(振り返り)
+        //  i 経験をたくさん持つの "持つ" 効率が全然変わる
+        //  i ↑小さな失敗から学んで大きな失敗を未然に防げたら良い (そのためのコツ↑)
+        //
+        // B. 他人の失敗も自分の経験に
+        //  i 他人のバグ修正も、なんでこんなミスしたんだろう？って少し踏み込む
+        //  i 他人(先輩)の失敗談をひたすら聞く
+        //
+        // C. 常に疑ってるくらいでちょうどいい (プログラミングにおいては)
+        //  i なんかバグがある、ミスがある、抜けがある、前提で見る
+        //  i 自分絶対間違えているだろうって精神状態
     }
 }
